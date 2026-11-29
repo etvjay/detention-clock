@@ -1,8 +1,10 @@
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { computeCharge, dayNumber, isoDate, weekday } from '../src/engine/clock';
 import { refusalsFor, guardrails } from '../src/guardrails/registry';
+import type { DetentionRecord } from '../src/model/DetentionRecord';
 import { refusalHtml, refusalViewOf } from '../src/render/refusal';
-import { LIMITATIONS } from '../src/render/viewModel';
+import { dateLabel, LIMITATIONS, money } from '../src/render/viewModel';
 
 /**
  * Builds site/: the tool's real outputs for fixture A, the five edge records and eight deliberately broken records,
@@ -77,107 +79,154 @@ const days = claimLine('sample', 'Charged days');
 const invoice = claimLine('sample', 'Invoice claim');
 const variance = claimLine('sample', 'Variance').replace(' (billed minus computed)', '');
 
-const frame = (src: string, w: number, title: string) =>
-  `<div class="thumb" data-w="${w}"><iframe src="${src}" title="${esc(title)}" loading="lazy" tabindex="-1" width="${w}" height="1200"></iframe></div>`;
+function stripOf(rec: DetentionRecord, light: boolean, compact: boolean): string {
+  const c = computeCharge(rec);
+  const holidays = new Set(rec.holidays ?? []);
+  const charged = new Map(c.chargeDays.map((d) => [d.date, d]));
+  const firstCount = dayNumber(c.firstCountingDay);
+  const end = dayNumber(c.windowEnd);
+  const lastFree = c.lastFreeDay === null ? null : dayNumber(c.lastFreeDay);
+  const cells: string[] = [];
+  for (let d = dayNumber(c.startDate); d <= dayNumber(rec.returnedAt.slice(0, 10)); d++) {
+    const iso = isoDate(d);
+    const wd = weekday(d);
+    const basis = lastFree !== null && d > lastFree ? rec.chargeBasis : rec.freeBasis;
+    const hit = charged.get(iso);
+    let kind: string;
+    let words: string;
+    if (hit) { kind = 'charged'; words = `charged day ${hit.ordinal}, ${money(hit.cents, rec.currency)}`; }
+    else if (d < firstCount) { kind = 'skip'; words = 'before the first counting day'; }
+    else if (d > end) { kind = 'skip'; words = 'return day, not counted'; }
+    else if (basis === 'working' && (wd === 0 || wd === 6 || holidays.has(iso))) { kind = 'skip'; words = wd === 0 || wd === 6 ? 'weekend, not counted' : 'listed holiday, not counted'; }
+    else { kind = 'free'; words = 'free day'; }
+    const [, m, day] = iso.split('-').map(Number);
+    cells.push(`<li class="d ${kind}" title="${esc(`${dateLabel(iso)}: ${words}`)}"><span class="w">${'SMTWTFS'[wd]}</span><span class="n">${day === 1 || cells.length === 0 ? `${MONTHS[m - 1]} ${day}` : day}</span><span class="a">${hit ? money(hit.cents, rec.currency).replace('.00', '') : ''}</span></li>`);
+  }
+  return `<ol style="--n:${cells.length}" class="strip${light ? ' light' : ''}${compact ? ' compact' : ''}" aria-label="Days from the start to the return">${cells.join('')}</ol>`;
+}
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-const outputs: Array<{ tag: string; title: string; note: string; href: string; thumb: string }> = [
-  { tag: 'Page, 720 px', title: 'Worksheet', note: 'The claim checked line by line, with one row and one provenance line for each charged day.', href: 'sample/worksheet.html', thumb: frame('sample/worksheet.html', 720, 'Worksheet preview') },
-  { tag: 'Page, 720 px', title: 'Dispute notice', note: 'The variance is the headline, with computed and billed side by side and the conventions the claim rests on.', href: 'sample/dispute.html', thumb: frame('sample/dispute.html', 720, 'Dispute notice preview') },
-  { tag: 'Email, 600 px', title: 'Carrier email', note: 'A note to the carrier\'s billing team. It asks them to confirm the conventions or name the one they applied.', href: 'sample/carrier-email.html', thumb: frame('sample/carrier-email.html', 600, 'Carrier email preview') },
-  { tag: 'Document, US Letter', title: 'Claim PDF', note: 'Every charged day is printed. A long claim runs over more than one page.', href: 'sample/claim.pdf', thumb: `<div class="thumb pdf"><img src="claim-pdf-page-1.png" alt="First page of the claim PDF" loading="lazy"></div>` },
-  { tag: 'Page, refusal', title: 'Refusal page', note: 'The same record without an availability time. It names the failed check and computes no charge.', href: 'refused/refusal.html', thumb: frame('refused/refusal.html', 720, 'Refusal page preview') },
-  { tag: 'Text', title: 'Plain text', note: 'The same claim as plain text, written from the same view as the other four.', href: 'sample/claim.txt', thumb: '' },
+const frame = (src: string, w: number, title: string) =>
+  `<div class="thumb" data-w="${w}"><iframe src="${src}" title="${esc(title)}" loading="lazy" tabindex="-1" width="${w}" height="1300"></iframe></div>`;
+
+const outputs: Array<{ title: string; note: string; href: string; thumb: string }> = [
+  { title: 'Worksheet', note: 'The claim checked line by line: one row for each charged day, with the tier that priced it.', href: 'sample/worksheet.html', thumb: frame('sample/worksheet.html', 720, 'Worksheet preview') },
+  { title: 'Dispute notice', note: 'The variance leads. Computed and billed sit side by side, with the conventions the claim rests on.', href: 'sample/dispute.html', thumb: frame('sample/dispute.html', 720, 'Dispute notice preview') },
+  { title: 'Carrier email', note: 'A note for the carrier\'s billing team. It asks them to confirm the conventions or name the one they applied.', href: 'sample/carrier-email.html', thumb: frame('sample/carrier-email.html', 600, 'Carrier email preview') },
+  { title: 'Claim PDF', note: 'Every charged day is printed. A long claim runs over more than one page.', href: 'sample/claim.pdf', thumb: `<div class="thumb pdf"><img src="claim-pdf-page-1.png" alt="First page of the claim PDF" loading="lazy"></div>` },
+  { title: 'Refusal page', note: 'The same record without an availability time. It names the failed check and computes no charge.', href: 'refused/refusal.html', thumb: frame('refused/refusal.html', 720, 'Refusal page preview').replace('class="thumb"', 'class="thumb short"') },
 ];
 
-const outputRows = outputs.map((o) => `<article class="row"><div class="media">${o.thumb}</div><div class="copy"><p class="tag">${o.tag}</p><h3>${o.title}</h3><p>${o.note}</p><p><a href="${o.href}">Open the ${o.title.toLowerCase()}</a></p></div></article>`).join('');
-const variantRows = variantCards.map((v) => `<tr><th scope="row">${v.title}<span class="mono small">${esc(v.diff)}</span></th><td class="num">${esc(v.computed)}</td><td class="num">${esc(v.days)}</td><td class="small"><a href="records/${v.id}/worksheet.html">Worksheet</a> · <a href="records/${v.id}/dispute.html">Dispute</a> · <a href="records/${v.id}/claim.pdf">PDF</a></td></tr>`).join('');
+const features = outputs.map((o, i) => `<article class="feat${i % 2 ? ' flip' : ''}"><div class="fm">${o.thumb}</div><div class="ft"><h3>${o.title}</h3><p>${o.note}</p><p><a class="go" href="${o.href}">Open the ${o.title.toLowerCase()}</a></p></div></article>`).join('');
+const variantRows = variantCards.map((v) => {
+  const rec = JSON.parse(readFileSync(`fixtures/records/edges/${v.id}.json`, 'utf8')) as DetentionRecord;
+  return `<article class="var-row"><div class="vt"><h3>${v.title}</h3><p class="mono small">${esc(v.diff)}</p><p class="small"><a href="records/${v.id}/worksheet.html">Worksheet</a> · <a href="records/${v.id}/dispute.html">Dispute</a> · <a href="records/${v.id}/claim.pdf">PDF</a></p></div><div class="vs">${stripOf(rec, true, true)}${v.days === '0' ? '<p class="small cap">Returned before free time ran out, so no day is charged.</p>' : ''}</div><div class="vn"><span class="fig2">${esc(v.computed)}</span><span class="small">${esc(v.days)} charged days</span></div></article>`;
+}).join('');
 const refusalRows = refusalCards.map((r) => `<li><a href="refusals/${r.id}.html" class="mono">${r.id}</a><span>${esc(r.what)}</span><span class="small">${esc(r.message)}</span></li>`).join('');
 const recordJson = esc(JSON.stringify(A, null, 2));
 const limitations = LIMITATIONS.map((l) => `<li>${esc(l)}</li>`).join('');
-const section = (label: string, body: string, band = false) => `<section${band ? ' class="band"' : ''}><div class="wrap gutter"><h2>${label}</h2><div class="body">${body}</div></div></section>`;
+const billed = invoice.split(', ')[1];
+const sec = (label: string, head: string, aside: string, body: string, band = false) =>
+  `<section${band ? ' class="band"' : ''}><div class="wrap"><div class="sec"><p class="lab">${label}</p><h2>${head}</h2><p class="aside">${aside}</p></div>${body}</div></section>`;
 
 writeFileSync(`${out}/index.html`, `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Detention Clock: what a container owes after free time</title>
+<title>Detention Clock</title>
 <meta name="description" content="Detention Clock works out a container's extra-day charge, prices each charged day, compares it with the invoice, and refuses a record that leaves out a convention.">
 <style>
-:root{--navy:#0b2a3c;--on:#c9d6df;--band:#e9eef2;--accent:#ff5a1f;--ink:#111827;--muted:#4b5563;--rule:#d5dde3;--mono:ui-monospace,Menlo,Consolas,monospace}
+:root{--navy:#0b2a3c;--on:#c9d6df;--band:#e9eef2;--accent:#ff5a1f;--ink:#111827;--muted:#4b5563;--rule:#cfd8df;--mono:ui-monospace,Menlo,Consolas,monospace;--sans:"Helvetica Neue",Helvetica,Arial,sans-serif}
 *{box-sizing:border-box}
-body{margin:0;font:16px/1.6 Arial,Helvetica,sans-serif;color:var(--ink);background:#fff}
-a{color:var(--navy)}
-.wrap{max-width:1040px;margin:0 auto;padding:0 24px}
-header{background:var(--navy);color:var(--on);padding:28px 0 64px}
-.brand{display:flex;justify-content:space-between;font-size:14px;margin-bottom:72px}
+body{margin:0;font:16px/1.6 var(--sans);color:var(--ink);background:#fff;-webkit-font-smoothing:antialiased}
+a{color:inherit}
+.wrap{max-width:1160px;margin:0 auto;padding:0 32px}
+header{background:var(--navy);color:var(--on);padding:24px 0 72px}
+.brand{display:flex;justify-content:space-between;font-size:14px;margin-bottom:96px}
+.brand b{color:#fff;font-weight:700;letter-spacing:-.01em}
 .brand a{color:var(--on)}
-.gutter{display:grid;grid-template-columns:168px minmax(0,1fr);gap:32px}
-.gutter>h2{margin:0;font-size:13px;font-weight:400;color:var(--muted);padding-top:6px}
-header .gutter>h2{color:var(--on)}
-h1{margin:0 0 20px;font-size:48px;line-height:1.1;font-weight:300;color:#fff;max-width:720px}
-.lede{max-width:640px;margin:0 0 40px}
-.figs{display:flex;gap:56px;flex-wrap:wrap}
-.figs small{display:block;font-size:13px;color:var(--on)}
-.fig{display:block;font-size:72px;font-weight:300;color:#fff;line-height:1.05}
-.var{display:block;font:22px var(--mono);color:var(--accent);padding-top:30px}
-.notice{font-size:13px;margin:32px 0 0}
-section{padding:64px 0}
+h1,h2,h3{font-weight:400;letter-spacing:-.025em;margin:0}
+h1{font-size:clamp(40px,6vw,76px);line-height:1.04;color:#fff;max-width:900px}
+h1 em{font-style:normal;color:var(--accent)}
+.hero-sub{max-width:560px;margin:28px 0 56px;font-size:17px}
+.legend{display:flex;gap:24px;flex-wrap:wrap;font-size:13px;margin:16px 0 0}
+.legend span::before{content:"";display:inline-block;width:12px;height:12px;margin-right:8px;vertical-align:-1px;border:1px solid var(--on)}
+.legend .c::before{background:var(--accent);border-color:var(--accent)}
+.legend .s::before{background:repeating-linear-gradient(135deg,transparent 0 3px,rgba(201,214,223,.5) 3px 4px)}
+.notice{font-size:13px;margin:40px 0 0}
+.strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(54px,1fr));gap:4px;list-style:none;padding:0;margin:0}
+.d{height:104px;border:1px solid rgba(201,214,223,.4);padding:8px;display:flex;flex-direction:column;justify-content:space-between;font-size:13px;color:var(--on)}
+.d .n{color:#fff;font-size:15px}
+.d.charged{background:var(--accent);border-color:var(--accent);color:var(--navy)}
+.d.charged .n{color:var(--navy);font-weight:700}
+.d.skip{border-color:rgba(201,214,223,.2);background:repeating-linear-gradient(135deg,transparent 0 5px,rgba(201,214,223,.16) 5px 6px);color:#8fa3b1}
+.d.skip .n{color:#8fa3b1}
+.strip.compact{grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:3px}
+.strip.compact .d{height:34px;min-width:0;padding:0;flex-direction:row;align-items:center;justify-content:center}
+.strip.compact .w,.strip.compact .a,.strip.compact .n{display:none}
+.strip.light .d{border-color:#aebbc4;color:var(--ink)}
+.strip.light .d.skip{background:repeating-linear-gradient(135deg,transparent 0 5px,rgba(11,42,60,.14) 5px 6px);border-color:#c5d0d7}
+.strip.light .d.charged{background:var(--accent);border-color:var(--accent)}
+section{padding:112px 0}
 section.band{background:var(--band)}
-.body>p:first-child{margin-top:0}
-.sub{color:var(--muted);max-width:640px;margin:0 0 32px}
-.row{display:grid;grid-template-columns:240px minmax(0,1fr);gap:28px;padding:20px 0;border-top:1px solid var(--rule)}
-.row:last-child{border-bottom:1px solid var(--rule)}
-.band .row,.band li,.band table th,.band table td{border-color:#cfd8df}
-.row h3{margin:0 0 4px;font-size:20px;font-weight:700}
-.row p{margin:0 0 8px}
-.tag{font:12px var(--mono);color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
-.thumb{position:relative;overflow:hidden;background:#fff;border:1px solid var(--rule);height:170px}
-.thumb iframe{position:absolute;top:0;left:0;border:0;transform-origin:0 0;pointer-events:none;background:#fff}
-.thumb.pdf{height:auto}
-.thumb img{display:block;width:100%;height:auto}
-table{width:100%;border-collapse:collapse}
-th,td{text-align:left;padding:12px 8px 12px 0;border-top:1px solid #cfd8df;vertical-align:top;font-weight:400}
-tbody tr:last-child>*{border-bottom:1px solid #cfd8df}
-thead th{border-top:0;padding-bottom:4px}
-th span{display:block}
-.num{font-size:20px;font-weight:300;white-space:nowrap}
+.sec{display:grid;grid-template-columns:140px minmax(0,5fr) minmax(0,3fr);gap:32px;align-items:start;margin-bottom:64px}
+.lab{margin:6px 0 0;font-size:13px;color:var(--muted)}
+h2{font-size:clamp(32px,4vw,52px);line-height:1.08}
+.aside{margin:8px 0 0;font-size:14px;color:var(--muted)}
+.feat{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:48px;align-items:start;margin-left:172px;margin-bottom:72px}
+.feat.flip{margin-left:172px}
+.feat.flip .fm{order:2;margin-top:72px}
+.feat.flip .ft{order:1;margin-top:0}
+.feat .ft{padding-top:8px}
+.feat h3{font-size:32px;line-height:1.1;margin-bottom:12px}
+.feat p{margin:0 0 12px;font-size:15px;color:var(--muted)}
+.go{color:var(--ink);font-weight:700;text-decoration:none;border-bottom:2px solid var(--accent)}
+.go:hover{background:var(--accent);color:var(--navy)}
+.thumb{position:relative;overflow:hidden;background:#fff;border:1px solid var(--rule);aspect-ratio:4/5;box-shadow:0 1px 2px rgba(11,42,60,.08)}
+.thumb.short{aspect-ratio:3/2}
+.thumb iframe{position:absolute;top:0;left:0;border:0;transform-origin:0 0;transform:scale(.58);pointer-events:none;background:#fff}
+.thumb.pdf img{display:block;width:100%;height:100%;object-fit:cover;object-position:top}
+.var-row{display:grid;grid-template-columns:240px minmax(0,1fr) 190px;gap:32px;align-items:center;padding:24px 0;border-top:1px solid #b9c5cd;margin-left:172px}
+.var-row:last-child{border-bottom:1px solid #b9c5cd}
+.cap{margin:8px 0 0}
+.var-row h3{font-size:20px;margin-bottom:4px;letter-spacing:-.01em}
+.var-row p{margin:0 0 4px}
+.vn{text-align:right;display:flex;flex-direction:column}
+.fig2{font-size:32px;font-weight:300;letter-spacing:-.02em}
 .mono{font-family:var(--mono)}
 .small{font-size:13px;color:var(--muted)}
-.refusals{list-style:none;margin:0;padding:0}
-.refusals li{display:grid;grid-template-columns:290px 190px minmax(0,1fr);gap:16px;padding:12px 0;border-top:1px solid var(--rule);align-items:baseline}
+.refusals{list-style:none;margin:0 0 0 172px;padding:0}
+.refusals li{display:grid;grid-template-columns:290px 200px minmax(0,1fr);gap:16px;padding:14px 0;border-top:1px solid var(--rule);align-items:baseline}
 .refusals li:last-child{border-bottom:1px solid var(--rule)}
 .refusals .mono{font-size:13px}
-pre{background:var(--navy);color:#fff;padding:20px;overflow:auto;font:13px/1.5 var(--mono);margin:0 0 24px;max-height:480px}
-.steps{margin:0 0 24px;padding-left:20px}
-.steps li{margin-bottom:10px}
-footer{background:var(--navy);color:var(--on);padding:32px 0;font-size:14px}
+.input{margin-left:172px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:48px;align-items:start}
+pre{background:var(--navy);color:#fff;padding:24px;overflow:auto;font:13px/1.55 var(--mono);margin:0;max-height:560px}
+.steps{margin:0;padding-left:20px}
+.steps li{margin-bottom:12px}
+.lim{margin-left:172px;max-width:680px}
+.lim li{margin-bottom:10px}
+footer{background:var(--navy);color:var(--on);padding:40px 0;font-size:14px}
 footer a{color:#fff}
-@media(max-width:820px){.gutter{grid-template-columns:minmax(0,1fr);gap:12px}.row{grid-template-columns:minmax(0,1fr);gap:12px}.refusals li{grid-template-columns:minmax(0,1fr);gap:2px}h1{font-size:36px}.fig{font-size:56px}.brand{margin-bottom:40px}}
-@media(max-width:560px){.wrap{padding:0 20px}.figs{gap:28px}section{padding:44px 0}th span{word-break:break-word}thead{display:none}table,tbody,tr,th,td{display:block}tbody tr{padding:10px 0;border-top:1px solid #cfd8df}th,td{border:0;padding:2px 0}tbody tr:last-child>*{border-bottom:0}.num::after{content:'';}}
+@media(max-width:900px){.sec,.feat,.feat.flip,.var-row,.input{grid-template-columns:minmax(0,1fr);margin-left:0;gap:16px}.refusals,.lim{margin-left:0}.feat.flip .fm{order:0;margin-top:0}.feat.flip .ft{order:0}.refusals li{grid-template-columns:minmax(0,1fr);gap:2px}.vn{text-align:left}section{padding:72px 0}.brand{margin-bottom:56px}}
+@media(max-width:560px){.wrap{padding:0 20px}.d{height:84px;padding:6px}}
 </style>
 </head>
 <body>
 <header><div class="wrap">
-<div class="brand"><span>Detention Clock</span><a href="https://github.com/etvjay/detention-clock">Source code and README on GitHub</a></div>
-<div class="gutter"><h2>The claim</h2><div class="body">
-<h1>What a container owes after free time, one charged day at a time.</h1>
-<p class="lede">Give it one container record. It counts the charged days, prices each one by tier, and compares the total with the carrier's invoice. If the record leaves out a rule, it refuses and writes no claim. Every page below was written by the tool.</p>
-<div class="figs">
-<div><small>Computed charge</small><span class="fig">${computed}</span><small>${days} charged days after free time</small></div>
-<div><small>Invoice: ${esc(invoice)}</small><span class="var">${esc(variance)}</span><small>Variance, billed minus computed</small></div>
-</div>
+<div class="brand"><b>Detention Clock</b><a href="https://github.com/etvjay/detention-clock">Source code and README on GitHub</a></div>
+<h1>The invoice bills ${esc(billed)}. The record supports <em>${computed}</em>.</h1>
+<p class="hero-sub">${days} charged days, priced one at a time. The invoice bills ${esc(invoice)}, which is ${esc(variance)} more. Below is the sample record's calendar, drawn from the tool's own count.</p>
+${stripOf(A as unknown as DetentionRecord, false, false)}
+<p class="legend"><span>Free day</span><span class="s">Weekend or listed holiday</span><span class="c">Charged day</span></p>
 <p class="notice">The carrier, container and invoice are invented (SYNTHETIC). This is not a real bill.</p>
-</div></div>
 </div></header>
-${section('Outputs', `<p class="sub">One calculation feeds five files and the refusal page, so their numbers match. The previews are the real files.</p>${outputRows}`)}
-${section('One field changed', `<p class="sub">Each row is the sample record with one field changed. The tool wrote all five outputs for each row.</p><table><thead><tr><th scope="col" class="small">Change</th><th scope="col" class="small">Computed</th><th scope="col" class="small">Charged days</th><th scope="col" class="small">Files</th></tr></thead><tbody>${variantRows}</tbody></table>`, true)}
-${section('Refusals', `<p class="sub">A record that leaves out a convention, or contradicts itself, is refused. Nothing is guessed. Each row is the sample record with one thing broken, and the page the tool wrote for it.</p><ul class="refusals">${refusalRows}</ul>`)}
-${section('The input', `<p class="sub">The whole input is one JSON record. Every convention is a field you must fill in.</p><pre>${recordJson}</pre><ol class="steps"><li>Eight guardrails check the record. If one fails, the tool writes <code>refusal.html</code> and exits with code 1.</li><li>The clock finds the first counting day, uses up the free days, and lists the charged days.</li><li>Tiers price the charged days in order. The invoice, if given, gives the variance.</li><li>One view of the claim feeds all five writers.</li></ol><p class="small">Built with Hyper Elements: <code>Page</code> for the worksheet, dispute and refusal pages, <code>Email</code> for the carrier note, <code>Document</code> for the PDF, one shared theme, and one custom block, <code>ProvenanceChip</code>.</p>`, true)}
-${section('Limits', `<ul>${limitations}</ul>`)}
-<footer><div class="wrap">
-Source, README and checks: <a href="https://github.com/etvjay/detention-clock">GitHub</a>. The pages on this site load nothing from other sites. MIT licensed.
-</div></footer>
+${sec('Outputs', 'One calculation. Five files that agree.', 'Each preview is the real file the tool wrote for the sample record.', features)}
+${sec('One field changed', 'Move one field and the days move.', 'Each row is the sample record with one field changed. The strip is the tool\'s count for that record.', variantRows, true)}
+${sec('Refusals', 'Eight ways to be refused.', 'A record that leaves out a convention, or contradicts itself, gets a refusal page and no number.', `<ul class="refusals">${refusalRows}</ul>`)}
+${sec('The input', 'The whole input is one record.', 'Every convention is a field you must fill in. The tool guesses none of them.', `<div class="input"><pre>${recordJson}</pre><div><ol class="steps"><li>Eight guardrails check the record. If one fails, the tool writes <code>refusal.html</code> and exits with code 1.</li><li>The clock finds the first counting day, uses up the free days, and lists the charged days.</li><li>Tiers price the charged days in order. The invoice, if given, gives the variance.</li><li>One view of the claim feeds all five writers.</li></ol><p class="small">Built with Hyper Elements: <code>Page</code> for the worksheet, dispute and refusal pages, <code>Email</code> for the carrier note, <code>Document</code> for the PDF, one shared theme, and one custom block, <code>ProvenanceChip</code>.</p></div></div>`, true)}
+${sec('Limits', 'What it does not do.', 'These four limits are printed in every claim.', `<ul class="lim">${limitations}</ul>`)}
+<footer><div class="wrap">Source, README and checks: <a href="https://github.com/etvjay/detention-clock">GitHub</a>. The pages on this site load nothing from other sites. MIT licensed.</div></footer>
 <script>
 (function(){
   function fit(){
