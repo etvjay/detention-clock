@@ -16,18 +16,18 @@ export function CarrierEmail({ view }: { view: CanonicalView }) {
   return (
     <Email theme={claimTheme} previewText={previewTextFor(view)} style={{ color: token('colors.ink'), backgroundColor: token('colors.ground'), gap: 12 }}>
       <Column style={{ apply: ['card'] }}>
-        <Heading level={1} style={{ fontSize: 22, color: token('colors.ink') }}>
+        <Heading level={1} style={{ fontSize: 22, color: token('colors.navy') }}>
           {`Detention claim for ${view.container}`}
         </Heading>
         <Text style={{ fontSize: 12, color: token('colors.muted') }}>Computed charge</Text>
-        <Text style={{ fontSize: 36, fontWeight: 700, textAlign: 'right', color: token('colors.ink') }}>{view.computedLabel}</Text>
+        <Text style={{ fontSize: 36, fontWeight: 300, textAlign: 'right', color: token('colors.navy') }}>{view.computedLabel}</Text>
         <Text>{`We computed ${view.chargeableDays} charged days, ${view.computedLabel}, under the conventions below.`}</Text>
         {invoice ? (
           <Column style={{ gap: 6 }}>
             <Text>{`Your invoice bills ${invoice.billedDays} days, ${invoice.billedLabel}.`}</Text>
             {invoice.varianceLabel !== null ? (
               <Text>
-                <Span style={{ color: token('colors.variance') }}>{`Difference: ${invoice.varianceLabel}.`}</Span>
+                <Span style={{ color: token('colors.accentInk') }}>{`Difference: ${invoice.varianceLabel}.`}</Span>
               </Text>
             ) : (
               <Text>{'The currencies differ, so no money difference is stated.'}</Text>

@@ -22,14 +22,15 @@ function dayPages(days: ChargedDay[]): ChargedDay[][] {
 
 /**
  * The claim as a US Letter document. Every number and label comes from the canonical view; this file formats layout only.
- * The hero figure is the computed charge; the variance is the only saturated colour. Long claims run over more pages, each
+ * The hero figure is the computed charge; the variance is the only accent colour. Long claims run over more pages, each
  * with the day columns, and the limitations close the last page.
  */
 export function ClaimDocument({ view }: { view: CanonicalView }) {
   const muted = token('colors.muted');
   const ink = token('colors.ink');
   const rule = token('colors.rule');
-  const variance = token('colors.variance');
+  const variance = token('colors.accentInk');
+  const navy = token('colors.navy');
   const inv = view.invoice;
   const line = { width: 1, style: 'solid' as const, color: rule };
   const [firstDays = [], ...laterDays] = dayPages(view.chargedDays);
@@ -68,7 +69,7 @@ export function ClaimDocument({ view }: { view: CanonicalView }) {
     <Document size="Letter" theme={claimTheme} title={view.title} lang="en" style={{ color: ink, fontSize: 10, lineHeight: 1.4 }}>
       <Document.Page>
         <Column style={{ gap: 14 }}>
-          <Heading level={1} style={{ fontSize: 20 }}>
+          <Heading level={1} style={{ fontSize: 20, color: navy }}>
             {view.title}
           </Heading>
           <Text style={{ color: muted }}>{`Container ${view.container}`}</Text>
@@ -80,7 +81,7 @@ export function ClaimDocument({ view }: { view: CanonicalView }) {
               <Text>{`Charged days: ${view.chargeableDays}`}</Text>
             </Column>
             <Column style={{ width: 240 }}>
-              <Text style={{ fontSize: 40, fontWeight: 700, lineHeight: 1.1, textAlign: 'right' }}>{view.computedLabel}</Text>
+              <Text style={{ fontSize: 40, fontWeight: 700, lineHeight: 1.1, textAlign: 'right', color: navy }}>{view.computedLabel}</Text>
             </Column>
           </Row>
           <Divider style={{ borderTop: line }} />

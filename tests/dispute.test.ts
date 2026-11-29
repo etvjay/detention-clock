@@ -62,7 +62,7 @@ test('fixture A: every limitation appears, in order', async () => {
 
 test('fixture A: the variance figure is set in the variance colour', async () => {
   const html = await htmlOf(loadCanonical('fixtures/records/A.json'));
-  assert.ok(html.includes('color:#b45309'), 'hero not in variance colour');
+  assert.ok(html.includes('color:#ff5a1f'), 'hero not in variance colour');
 });
 
 test('no invoice: no variance label, no ask, the nothing-disputed sub-line', async () => {
@@ -75,7 +75,7 @@ test('no invoice: no variance label, no ask, the nothing-disputed sub-line', asy
   assert.ok(!text.includes('+$450.00'), 'variance money shown');
   assert.ok(!text.includes('We dispute'), 'ask shown');
   assert.ok(!text.includes('Difference'), 'comparison table shown');
-  assert.ok(!html.includes('color:#b45309'), 'variance colour used without an invoice');
+  assert.ok(!html.includes('color:#ff5a1f'), 'variance colour used without an invoice');
   assert.ok(text.includes('$810.00'), 'computed figure missing');
 });
 

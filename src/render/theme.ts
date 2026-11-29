@@ -9,6 +9,13 @@ export const claimTheme = defineTheme({
     paper: '#ffffff',
     ground: '#f5f5f4',
     variance: '#b45309',
+    navy: '#0b2a3c',
+    onNavy: '#c9d6df',
+    band: '#e9eef2',
+    accent: '#ff5a1f',
+    accentInk: '#c2410c',
+    mutedOnBand: '#4b5563',
+    bandRule: '#cfd8df',
   },
   fonts: {
     body: 'Arial, Helvetica, sans-serif',
