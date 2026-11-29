@@ -34,6 +34,18 @@ test('every charged day carries its date, ordinal, tier and amount', () => {
   assert.equal(chargedDays[6].amount, '$180.00');
 });
 
+test('each charged day gives its place in the charge and the charged days its tier covers', () => {
+  const { chargedDays, chargeableDays } = view(load('records/A.json'));
+  assert.equal(chargedDays[0].provenance, `Charged day 1 of ${chargeableDays}. Tier 1 covers charged days 1 to 5.`);
+  assert.equal(chargedDays[5].provenance, `Charged day 6 of ${chargeableDays}. Tier 2 covers charged days 6 and later.`);
+});
+
+test('the text lists each charged day with its date, tier and amount', () => {
+  const { text } = view(load('records/A.json'));
+  assert.match(text, /^  1\. Tue Dec 8 \| tier 1 \| \$90\.00$/m);
+  assert.match(text, /^  7\. Thu Dec 17 \| tier 2 \| \$180\.00$/m);
+});
+
 test('with no invoice, the text says no variance is computed', () => {
   const r = load('records/A.json');
   delete r.invoice;

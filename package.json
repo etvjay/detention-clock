@@ -1,12 +1,11 @@
 {
   "name": "detention-clock",
   "version": "0.1.0",
-  "main": "index.js",
   "scripts": {
     "test": "node --import tsx --test tests/*.test.ts",
     "typecheck": "tsc --noEmit",
     "demo": "tsx src/cli.ts fixtures/records/A.json --out dist",
-    "refuse-demo": "tsx src/cli.ts fixtures/records/B.json --out dist/refused; s=$?; test $s -eq 1",
+    "refuse-demo": "tsx src/cli.ts fixtures/records/B.json --out dist/refused; s=$?; test $s -eq 1 && test -f dist/refused/refusal.html && test ! -e dist/refused/claim.txt",
     "golden": "tsx scripts/golden.ts",
     "golden:check": "tsx scripts/golden.ts --check",
     "probe": "tsx scripts/sdk-probe.tsx",
@@ -14,18 +13,20 @@
   },
   "keywords": [],
   "author": "",
-  "license": "ISC",
-  "description": "",
+  "license": "MIT",
+  "description": "Detention per-diem claim from one container record: plaintext, worksheet, carrier email, dispute page and PDF. No model in the render path.",
   "type": "module",
-  "private": "true",
+  "private": true,
   "dependencies": {
     "@hyper-elements/react": "0.5.2",
+    "@react-pdf/renderer": "4.9.2",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
   "devDependencies": {
     "@types/node": "26.6.11",
     "@types/react": "19.3.3",
+    "pdfjs-dist": "5.5.207",
     "tsx": "4.23.15",
     "typescript": "7.0.2"
   }

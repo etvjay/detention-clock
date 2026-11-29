@@ -1,5 +1,5 @@
 import { dayNumber, isoDate, weekday, type Charge } from '../engine/clock';
-import { startAt, type DetentionRecord } from '../model/DetentionRecord';
+import { startAt, type DetentionRecord, type Tier } from '../model/DetentionRecord';
 
 /** Limits every claim states. The first is the combined-window limitation. */
 export const LIMITATIONS: readonly string[] = [
@@ -26,6 +26,16 @@ const signedMoney = (cents: number, currency: string) => `${cents > 0 ? '+' : ''
 const signedDays = (days: number) => `${days > 0 ? '+' : ''}${days} ${Math.abs(days) === 1 ? 'day' : 'days'}`;
 const basisWord = (basis: 'calendar' | 'working') => (basis === 'working' ? 'working days' : 'calendar days');
 
+/** The charged days one tier prices: from the day after the previous tier's cap, to its own cap (null: no cap). */
+function coverage(tiers: Tier[], index: number): { from: number; to: number | null } {
+  return { from: index === 0 ? 1 : (tiers[index - 1].upTo ?? 0) + 1, to: tiers[index].upTo };
+}
+
+function coversWords(from: number, to: number | null): string {
+  if (to === null) return `charged days ${from} and later`;
+  return from === to ? `charged day ${from}` : `charged days ${from} to ${to}`;
+}
+
 export function dateLabel(iso: string): string {
   const [, m, d] = iso.split('-').map(Number);
   return `${WEEKDAYS[weekday(dayNumber(iso))]} ${MONTHS[m - 1]} ${d}`;
@@ -37,7 +47,7 @@ export interface ChargedDayView {
   ordinal: number;
   tierNumber: number;
   amount: string;
-  /** Provenance for one charged day: its place, date, the tier that priced it, and the amount. */
+  /** Provenance for one charged day: its place in the charge, and the charged days its tier covers. */
   provenance: string;
 }
 
@@ -90,13 +100,14 @@ export function toCanonical(record: DetentionRecord, charge: Charge): CanonicalV
   const chargedDays: ChargedDayView[] = charge.chargeDays.map((d) => {
     const label = dateLabel(d.date);
     const amount = money(d.cents, currency);
+    const { from, to } = coverage(record.tiers, d.tier);
     return {
       date: d.date,
       label,
       ordinal: d.ordinal,
       tierNumber: d.tier + 1,
       amount,
-      provenance: `${d.ordinal}. ${label} | tier ${d.tier + 1} | ${amount}`,
+      provenance: `Charged day ${d.ordinal} of ${charge.chargeableDays}. Tier ${d.tier + 1} covers ${coversWords(from, to)}.`,
     };
   });
 
@@ -136,7 +147,7 @@ export function toCanonical(record: DetentionRecord, charge: Charge): CanonicalV
     `Charged after free time on ${basisWord(record.chargeBasis)}; holidays: ${holidaysLabel}`,
     '',
     `Charged days: ${charge.chargeableDays}`,
-    ...chargedDays.map((d) => `  ${d.provenance}`),
+    ...chargedDays.map((d) => `  ${d.ordinal}. ${d.label} | tier ${d.tierNumber} | ${d.amount}`),
     `Computed charge: ${computedLabel}`,
     '',
   ];

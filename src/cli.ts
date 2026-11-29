@@ -3,12 +3,14 @@ import { join } from 'node:path';
 import { computeCharge } from './engine/clock';
 import { refusalsFor } from './guardrails/registry';
 import { outputWriters } from './outputs';
+import { refusalHtml, refusalViewOf } from './render/refusal';
 import { toCanonical } from './render/viewModel';
 import type { DetentionRecord } from './model/DetentionRecord';
 
 /**
  * Usage: tsx src/cli.ts <record.json> [--out <dir>]
- * Exit 0 with files written; exit 1 with each refusal printed and nothing written; exit 2 for bad usage.
+ * Exit 0 with the claim files written; exit 1 with each refusal printed, refusal.html written, and no claim files;
+ * exit 2 for bad usage.
  */
 export async function main(args: string[]): Promise<number> {
   const outIndex = args.indexOf('--out');
@@ -20,16 +22,20 @@ export async function main(args: string[]): Promise<number> {
   }
 
   let raw: unknown;
+  let unreadable = false;
   try {
     raw = JSON.parse(readFileSync(recordPath, 'utf8'));
   } catch {
-    console.log(`REFUSED [record-json] ${recordPath} is not readable JSON`);
-    return 1;
+    unreadable = true;
   }
 
-  const refusals = refusalsFor(raw);
+  const refusals = unreadable ? [{ id: 'record-json', message: `${recordPath} is not readable JSON` }] : refusalsFor(raw);
   if (refusals.length > 0) {
     for (const refusal of refusals) console.log(`REFUSED [${refusal.id}] ${refusal.message}`);
+    mkdirSync(out, { recursive: true });
+    const page = join(out, 'refusal.html');
+    writeFileSync(page, await refusalHtml(refusalViewOf(raw, refusals)));
+    console.log(`wrote ${page}`);
     return 1;
   }
 
