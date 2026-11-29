@@ -1,0 +1,28 @@
+{
+  "container": "TESU1234567",
+  "carrier": "Oracle: DemurrageGuard sample A",
+  "currency": "USD",
+  "timezone": "America/Los_Angeles",
+  "startConvention": "discharge",
+  "dischargedAt": "2026-09-01T09:00",
+  "startDay": "counts",
+  "returnedAt": "2026-09-14T12:00",
+  "returnDay": "counts",
+  "freeDays": 5,
+  "freeBasis": "working",
+  "chargeBasis": "working",
+  "holidays": [
+    "2026-09-07"
+  ],
+  "tiers": [
+    {
+      "upTo": null,
+      "rate": 175
+    }
+  ],
+  "invoice": {
+    "billedDays": 9,
+    "billedAmount": 1575,
+    "currency": "USD"
+  }
+}

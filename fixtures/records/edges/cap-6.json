@@ -1,0 +1,33 @@
+{
+  "container": "TESU1234567",
+  "carrier": "Synthetic Lines (SYNTHETIC)",
+  "currency": "USD",
+  "timezone": "America/Los_Angeles",
+  "startConvention": "availability",
+  "availableAt": "2026-12-02T08:00",
+  "startDay": "counts",
+  "gateOutAt": "2026-12-03T10:30",
+  "returnedAt": "2026-12-17T16:00",
+  "returnDay": "counts",
+  "freeDays": 4,
+  "freeBasis": "working",
+  "chargeBasis": "working",
+  "holidays": [
+    "2026-12-09"
+  ],
+  "tiers": [
+    {
+      "upTo": 6,
+      "rate": 90
+    },
+    {
+      "upTo": null,
+      "rate": 180
+    }
+  ],
+  "invoice": {
+    "billedDays": 9,
+    "billedAmount": 1260,
+    "currency": "USD"
+  }
+}

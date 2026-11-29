@@ -1,0 +1,27 @@
+{
+  "container": "TESU1234567",
+  "carrier": "Oracle: Mirage Metrics example (all calendar)",
+  "currency": "USD",
+  "timezone": "America/New_York",
+  "startConvention": "availability",
+  "availableAt": "2026-10-01T09:00",
+  "startDay": "next",
+  "returnedAt": "2026-10-14T12:00",
+  "returnDay": "counts",
+  "freeDays": 4,
+  "freeBasis": "calendar",
+  "chargeBasis": "calendar",
+  "holidays": [
+    "2026-10-12"
+  ],
+  "tiers": [
+    {
+      "upTo": 5,
+      "rate": 100
+    },
+    {
+      "upTo": null,
+      "rate": 150
+    }
+  ]
+}
