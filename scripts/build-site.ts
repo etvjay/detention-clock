@@ -68,9 +68,10 @@ for (const g of guardrails) {
   refusalCards.push({ id: g.id, what: spec[0], message: hit.message });
 }
 
-const pdfPreview = 'docs/site/claim-pdf-page-1.png';
-const hasPdfPreview = existsSync(pdfPreview);
-if (hasPdfPreview) copyFileSync(pdfPreview, `${out}/claim-pdf-page-1.png`);
+const pdfPreview = 'docs/img/claim-pdf-page-1.png';
+if (!existsSync(pdfPreview)) throw new Error(`${pdfPreview} is missing; the Claim PDF card needs it`);
+const hasPdfPreview = true;
+copyFileSync(pdfPreview, `${out}/claim-pdf-page-1.png`);
 
 const computed = claimLine('sample', 'Computed charge');
 const days = claimLine('sample', 'Charged days');
