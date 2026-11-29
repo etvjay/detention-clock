@@ -4,6 +4,8 @@ Detention Clock works out the extra-day charge for one container from the dates 
 
 ![Demo: one run, the variance, a tier cap change, and a refusal](docs/img/claim-demo.gif)
 
+See the real sample outputs, including the refusal page: https://etvjay.github.io/detention-clock/
+
 ## The problem
 
 A container that stays past its free days costs extra every day. Carriers call these daily charges demurrage, detention, or per diem. The arithmetic is fussy. Weekends may not count. Holidays may not count. The start day and the return day may or may not count. One wrong choice can move the bill by hundreds of dollars, and an invoice rarely shows which choices were made.
@@ -94,6 +96,7 @@ npm ci
 npm run demo         # writes the five files for the example to dist/
 npm run refuse-demo  # refuses a bad record and checks that refusal.html is written and claim.txt is not
 npm run check        # typecheck, 124 tests, demo, and refusal demo
+npm run site         # builds the sample-output site in site/
 ```
 
 To run your own record:
