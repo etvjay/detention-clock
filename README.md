@@ -1,165 +1,119 @@
 # Detention Clock
 
-One container detention record in, one per-diem claim out. The clock computes the charge from the conventions the record declares, prices each charged day by tier, and compares the result with the carrier's invoice.
+Detention Clock works out the extra-day charge for one container from the dates and terms you give it, and it shows its work. You give it one container record. It counts the charged days, prices each one, and compares the total with the carrier's invoice. It writes five files from that one calculation. If the record leaves out a rule or contradicts itself, it refuses and writes no claim.
 
-One record writes five files: `claim.txt`, `worksheet.html`, `carrier-email.html`, `dispute.html`, and `claim.pdf`. All five are built from one view of the claim, so their numbers agree.
+![Demo: one run, the variance, a tier cap change, and a refusal](docs/img/claim-demo.gif)
 
-The carrier, container, and invoice in `fixtures/` are invented. The sample numbers below come from fixture A.
+## The problem
 
-![Dispute page for the synthetic fixture, with the variance in the headline](docs/img/dispute-desktop.png)
+A container that stays past its free days costs extra every day. Carriers call these daily charges demurrage, detention, or per diem. The arithmetic is fussy. Weekends may not count. Holidays may not count. The start day and the return day may or may not count. One wrong choice can move the bill by hundreds of dollars, and an invoice rarely shows which choices were made.
 
-## What you can check
+Detention Clock makes each choice a field you must fill in. It guesses nothing.
 
-- **Same record, same bytes.** `npm run golden:check` compares the outputs of seven fixture records with committed hashes. The determinism test renders fixture A in UTC and in `Pacific/Kiritimati` and compares the bytes.
-- **No network, no model.** Nothing under `src/`, `scripts/`, or `app/` makes a network call. No model runs in the render path: every number comes from the clock and the tier code.
-- **Refusal, not a guess.** A record that leaves out a convention it needs is refused. The CLI prints each failed check, writes `refusal.html` naming them, exits 1, and writes no claim files. Eight checks do this, each with a red test and a green test in `tests/guardrails.test.ts`.
+## What you give it
 
-## Run it
+One JSON record with:
 
-Tested on Node 20.19, 20.20, 22.23, and 24.22 (Linux x64). CI runs the checks on Node 20, 22, and 24.
+- the container number, and the carrier if you have it
+- the timezone the times are written in
+- the start: availability or discharge, and the time of that event
+- the return time
+- the gate-out time, if you have it. It is shown for reference and does not change the count.
+- the free days, and whether they count calendar days or working days
+- whether charged days count calendar days or working days
+- whether the start day and the return day count
+- the holidays, listed by you. The tool does not look them up.
+- the price tiers, such as the first 5 charged days at $90, then $180 for the rest
+- the carrier's invoice, if you have it: billed days and billed amount
+
+## What it writes
+
+All five files read the same calculation, so their numbers match.
+
+- `claim.txt`: the claim as plain text, with its limits
+- `worksheet.html`: the claim checked line by line, with one row for each charged day
+- `carrier-email.html`: a note to the carrier's billing team with the computed charge, the invoice, and the difference. It asks the carrier to confirm the conventions or name the one it applied.
+- `dispute.html`: a dispute notice. When there is an invoice, the variance is the headline.
+- `claim.pdf`: the claim as a PDF. Every charged day is printed. A long claim runs over more than one page.
+
+## A worked example
+
+The carrier, container, and dates are invented. This is not a real bill.
+
+- The container is available on Wednesday, December 2, at 08:00 Pacific time.
+- It is returned on Thursday, December 17, at 16:00.
+- The first 4 working days are free: December 2, 3, 4, and 7.
+- December 9 is a holiday. Weekends do not count.
+- The first 5 charged days cost $90 each. Later charged days cost $180 each.
+
+Count the working days from December 2 to December 17, skipping the holiday: 11. Take away the 4 free days, and 7 charged days are left: December 8, 10, 11, 14, 15, 16, and 17.
+
+The first five cost $450. The last two cost $360. The computed charge is $810.00.
+
+The carrier billed 9 days for $1,260.00. That is 2 more days and $450.00 more than the computed charge.
+
+![Worksheet for the example](docs/img/worksheet-desktop.png)
+
+## When it refuses
+
+Sample record B (`fixtures/records/B.json`) is the same record without an availability time. The tool refuses it:
+
+```
+REFUSED [start-timestamp-missing] availableAt is required when startConvention is availability
+```
+
+It writes `refusal.html`, which lists each failed check and its reason, and says no charge was computed. No claim file is written. The command exits with code 1.
+
+Other checks catch a return before the start, tier caps that do not rise, a working basis with no holiday list, and a container number that is not four letters and seven digits.
+
+## What it does not do
+
+- It counts one window, from the start to the return. The start is availability, or discharge if the record says so.
+- Combined per-diem window: one allowance covers terminal and equipment time. Carriers that bill demurrage and detention separately may compute a different number. We compute one window, and we refuse a record that doesn't declare its own conventions.
+- Gate-out does not change the count.
+- Weekends are Saturday and Sunday. Other work weeks are not modeled.
+- It uses only the holidays you list.
+- It does not convert currencies. If the invoice is in another currency, it states no variance, in days or in money.
+- It does not send anything or file a dispute. You send the files.
+- It is not legal advice. It does not model the federal demurrage and detention billing rules (46 CFR part 541).
+
+## How Hyper Elements is used
+
+Four of the five files are Hyper Elements designs. `worksheet.html` and `dispute.html` are Pages, `carrier-email.html` is an Email, and `claim.pdf` is a Document. The refusal page is a Page too. `claim.txt` is plain text, written from the same calculation.
+
+- One theme in `src/render/theme.ts` sets the colors and fonts. The one exception is the line under each charged day, which sets two colors of its own.
+- That line is a custom block, `ProvenanceChip`, defined with `defineElement`. It states the day's place in the count and which tier priced it.
+- Tests fail if Hyper Elements reports an error for the worksheet, the email, the dispute page, the refusal page, or the chip.
+
+## How to run it
+
+Tested on Node 20.19, 20.20, 22.23, and 24.22 on Linux x64. CI runs the checks on Node 20, 22, and 24.
 
 ```sh
 npm ci
-npm run demo         # writes five files to dist/ from fixtures/records/A.json
-npm run refuse-demo  # refuses fixtures/records/B.json: writes dist/refused/refusal.html; passes only on exit 1 with that page
-npm run check        # typecheck, tests, demo, and refusal demo
+npm run demo         # writes the five files for the example to dist/
+npm run refuse-demo  # refuses a bad record and checks that refusal.html is written and claim.txt is not
+npm run check        # typecheck, 125 tests, demo, and refusal demo
 ```
 
-`npm run demo` ends with `charged 7 days, computed $810.00`. To run your own record:
+To run your own record:
 
 ```sh
 npx tsx src/cli.ts path/to/record.json --out out
 ```
 
-Exit codes: 0 when the five files are written, 1 when the record is refused (only `refusal.html` is written), 2 for bad usage.
+Exit codes: 0 means all five files were written. 1 means the record was refused, and only `refusal.html` was written. 2 means the command was used wrong.
 
-## Sample result
+## What the checks prove
 
-Synthetic fixture A: availability start Dec 2 08:00 Pacific, return Dec 17 16:00, one holiday (Dec 9), four free working days, and tiers of $90 for charged days 1 to 5 and $180 after that.
+- The same record gives the same bytes when the tests run in UTC and in Pacific/Kiritimati time.
+- `npm run golden:check` compares output hashes for seven fixture records with the committed hashes.
+- Each of the eight refusal checks has a test that refuses a bad record and a test that accepts a good one.
+- No file in `src/`, `scripts/`, or `app/` opens a network connection. The HTML outputs have no images, scripts, or stylesheets to fetch.
+- Two worked examples from the Mirage Metrics calculator page match the code: 7 charged days for $800.00, and 9 charged days for $1,100.00 on calendar days.
 
-| | Days | Amount |
-|---|---:|---:|
-| Computed | 7 | $810.00 |
-| Invoice | 9 | $1,260.00 |
-| Variance, billed minus computed | +2 | +$450.00 |
-
-The invoice bills $1,260.00 for 9 days. The record supports $810.00 for 7 days. The claim disputes the $450.00 difference.
-
-![Worksheet for the synthetic fixture: the computed charge, the invoice, and the day ledger](docs/img/worksheet-desktop.png)
-
-## Demo
-
-![Demo: one run, the variance, a tier cap change, and a refusal](docs/img/claim-demo.gif)
-
-## Record format
-
-Fixture A (`fixtures/records/A.json`) is a complete example:
-
-```json
-{
-  "container": "TESU1234567",
-  "carrier": "Synthetic Lines (SYNTHETIC)",
-  "currency": "USD",
-  "timezone": "America/Los_Angeles",
-  "startConvention": "availability",
-  "availableAt": "2026-12-02T08:00",
-  "startDay": "counts",
-  "gateOutAt": "2026-12-03T10:30",
-  "returnedAt": "2026-12-17T16:00",
-  "returnDay": "counts",
-  "freeDays": 4,
-  "freeBasis": "working",
-  "chargeBasis": "working",
-  "holidays": ["2026-12-09"],
-  "tiers": [
-    { "upTo": 5, "rate": 90 },
-    { "upTo": null, "rate": 180 }
-  ],
-  "invoice": { "billedDays": 9, "billedAmount": 1260, "currency": "USD" }
-}
-```
-
-Every convention is required. Nothing defaults.
-
-- `startConvention`: `discharge` (the start is `dischargedAt`) or `availability` (the start is `availableAt`).
-- `startDay`: `counts` (the start date is day 1) or `next` (day 1 is the day after).
-- `returnDay`: `counts` or `excluded`.
-- `freeBasis` and `chargeBasis`: `calendar` or `working`.
-- `timezone`: an IANA zone. Times are local, written `YYYY-MM-DDTHH:mm`, and read in that zone.
-- `currency`: 3 uppercase letters, the ISO 4217 shape. The code is not checked against the standard's list.
-- `container`: 4 letters and 7 digits, the ISO 6346 shape. The check digit is not verified.
-- `freeDays`: a whole number, zero or more.
-- `holidays`: `YYYY-MM-DD` dates. Required when either basis is `working`. `[]` is allowed.
-- `tiers`: one or more `{ "upTo", "rate" }` entries. `upTo` is the last charged day the tier prices, inclusive. Caps are whole numbers that rise from tier to tier. Only the last tier may be open (`"upTo": null`). Rates are above zero.
-- `carrier`, `invoice`, `gateOutAt`: optional. The invoice gives the variance. The gate-out time is shown for provenance only.
-
-## How the charge is computed
-
-1. The first counting day is the start date, or the day after when `startDay` is `next`.
-2. Free days are used up in order on the free-time basis.
-3. Charged days are the days after the last free day, up to and including the return, that count on the charge basis. The return day is left out when `returnDay` is `excluded`.
-4. With zero free days, charging starts on the first counting day.
-5. Tiers price charged days in order. Each cap is inclusive.
-6. Variance is billed minus computed, in days and in money. When the invoice currency differs from the record's, no variance is stated, and the worksheet says why.
-
-On a working basis, weekends are Saturday and Sunday, and holidays are only the dates the record lists.
-
-## Refusals
-
-When a check fails, the CLI prints `REFUSED [id] reason` for each failing check and writes `refusal.html`. The page lists each failed check with its reason, shows the container and carrier as the record gives them, and states that no charge is computed. No claim file is written.
-
-![Refusal page for fixture B: one failed check, its reason, and no charge](docs/img/refusal-desktop.png)
-
-| ID | What it refuses |
-|---|---|
-| `start-timestamp-missing` | no start time for the declared convention |
-| `timestamps-malformed-or-out-of-order` | a time not written `YYYY-MM-DDTHH:mm`, or a start after the return |
-| `tier-caps-invalid` | caps that are not whole numbers rising from tier to tier, an open tier that is not last, or a rate that is not above zero |
-| `holidays-missing-for-working-basis` | a working basis with no `holidays` field |
-| `timezone-missing-or-invalid` | no timezone, or one that is not an IANA zone |
-| `day-counts-invalid` | negative or fractional free days, or an invoice with no `billedDays` or negative ones |
-| `convention-undeclared` | a missing or unknown convention, a currency that is not 3 uppercase letters, or a record that is not a JSON object |
-| `container-number-shape` | a container number that is not 4 letters and 7 digits |
-
-A file that is not JSON is refused as `record-json`, and the page is still written.
-
-## Limitations
-
-- Combined per-diem window: one allowance covers terminal and equipment time. Carriers that bill demurrage and detention separately may compute a different number. We compute one window, and we refuse a record that doesn't declare its own conventions.
-- Weekends are Saturday and Sunday. Holidays are only the dates the record lists; none are looked up.
-- Gate-out is shown for provenance only and does not change the window.
-- Federal billing and dispute rules (46 CFR 541.6 and 541.8) are not modeled. This is not legal advice.
-
-## Checks
-
-- `npm run check` runs the typecheck, the test suite, the demo, and the refusal demo.
-- `npm run golden:check` compares the exit code and the output hashes of seven fixture records with `fixtures/golden`: the demo record, the refusal record, and five edge variants. After an intended change to an output, run `npm run golden` and commit the new hashes.
-- The committed hashes match on Node 20.19, 20.20, 22.23, and 24.22 on Linux x64. Only `claim.pdf` depends on Node's zlib, which sets its compressed bytes. If a later Node release changes zlib, `golden:check` fails on `claim.pdf` alone. Regenerate that hash only after confirming that zlib is the cause.
-- `tests/oracles.test.ts` checks three cases worked by hand from each source's stated rules, not copied from this code's output: two Mirage Metrics examples and one DemurrageGuard sample. The DemurrageGuard case assumes the window ends on September 14. That date is our assumption, not something the sample states.
-- `.github/workflows/determinism.yml` runs `npm ci`, `npm run check`, and `npm run golden:check` on Node 20, 22, and 24, on every push and pull request.
-
-## Built with Hyper Elements
-
-- Four outputs are Hyper Elements designs: `Page` for the worksheet and the dispute page, `Email` for the carrier note, and `Document` for the PDF. `claim.txt` is the plain-text view of the same claim. The refusal page is also a `Page`, with the same theme.
-- A shared theme in `src/render/theme.ts` sets the colors and fonts.
-- The day-level provenance line is a typed custom block, `ProvenanceChip`, defined with `defineElement` in `src/render/provenance.tsx`.
-- `tests/sdk-contract.test.ts` checks that `validate()` flags a bad prop and that `render()` rejects it. The worksheet, email, and dispute tests fail on any error diagnostic from `render()`.
-
-## How this compares
-
-Free time, weekends, holidays, and invoice variance also appear in other demurrage and detention calculators, so this repo does not claim them as differences. We have not run other calculators on the same records, so we do not claim this one does more. The claims here are the ones the tests check: the refusals and the repeatable output.
-
-## Layout
-
-- `src/model/`: the record type and the start rule
-- `src/engine/`: the clock (counting, free time, tiers)
-- `src/guardrails/`: the eight refusals
-- `src/render/`: the view model that every output reads, the designs, and the refusal page
-- `src/pdf/`: the PDF design. `app/dispute/`: the dispute page design
-- `src/outputs.ts`: the five outputs, in order
-- `scripts/golden.ts`: writes and checks the golden hashes
-- `fixtures/`: records, oracles, and golden hashes
+The details are in [docs/reference.md](docs/reference.md).
 
 ## License
 
-MIT. See `LICENSE`.
+MIT. See [LICENSE](LICENSE).
