@@ -93,7 +93,7 @@ Tested on Node 20.19, 20.20, 22.23, and 24.22 on Linux x64. CI runs the checks o
 npm ci
 npm run demo         # writes the five files for the example to dist/
 npm run refuse-demo  # refuses a bad record and checks that refusal.html is written and claim.txt is not
-npm run check        # typecheck, 125 tests, demo, and refusal demo
+npm run check        # typecheck, 124 tests, demo, and refusal demo
 ```
 
 To run your own record:

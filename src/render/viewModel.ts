@@ -6,7 +6,7 @@ export const LIMITATIONS: readonly string[] = [
   "Combined per-diem window: one allowance covers terminal and equipment time. Carriers that bill demurrage and detention separately may compute a different number. We compute one window, and we refuse a record that doesn't declare its own conventions.",
   'Weekends are Saturday and Sunday. Holidays are only the dates the record lists; none are looked up.',
   'Gate-out is shown for provenance only and does not change the window.',
-  'Federal billing and dispute rules (46 CFR 541.6 and 541.8) are not modeled. This is not legal advice.',
+  'Federal billing and dispute rules (46 CFR part 541) are not modeled. This is not legal advice.',
 ];
 
 const SYMBOLS: Record<string, string> = { USD: '$', EUR: '€', GBP: '£' };

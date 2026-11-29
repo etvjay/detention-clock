@@ -26,7 +26,7 @@ function Figure({ label, value }: { label: string; value: string }) {
   return (
     <Column style={{ gap: 2 }}>
       <Text style={{ color: token('colors.muted'), fontSize: 13 }}>{label}</Text>
-      <Text style={{ fontFamily: token('fonts.mono'), fontSize: 18, textAlign: 'right', mobile: { textAlign: 'left' } }}>{value}</Text>
+      <Text style={{ fontFamily: token('fonts.mono'), fontSize: 16, textAlign: 'right', mobile: { textAlign: 'left' } }}>{value}</Text>
     </Column>
   );
 }
@@ -34,8 +34,8 @@ function Figure({ label, value }: { label: string; value: string }) {
 /** One measure: computed, billed and the difference. The Row stacks on phones, so no figure wraps mid-number. */
 function Measure({ name, computed, billed, difference }: { name: string; computed: string; billed: string; difference: string }) {
   return (
-    <Row style={{ gap: 24 }}>
-      <Column style={{ width: 96 }}>
+    <Row style={{ gap: 12 }}>
+      <Column style={{ width: 72 }}>
         <Text style={{ fontWeight: 700 }}>{name}</Text>
       </Column>
       <Figure label="Computed" value={computed} />
@@ -45,7 +45,7 @@ function Measure({ name, computed, billed, difference }: { name: string; compute
   );
 }
 
-/** The one-page dispute notice for the carrier's billing team. Every figure comes from the view. */
+/** The dispute notice for the carrier's billing team. Every figure comes from the view. */
 export function DisputePage({ view }: { view: CanonicalView }) {
   const inv = view.invoice;
   const cents = inv?.varianceCents ?? null;

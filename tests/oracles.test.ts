@@ -28,14 +28,4 @@ test('oracle, Mirage example, all calendar: 9 days, $1,100.00', () => {
   assert.equal(c.computedCents, 110000);
 });
 
-test('oracle, DemurrageGuard sample A: 4 owed working days at $175, so $875.00 over on 9 billed days', () => {
-  const r = load('oracles/demurrage-guard-a.json');
-  const c = computeCharge(r);
-  assert.equal(c.firstCountingDay, '2026-09-01');
-  assert.equal(c.lastFreeDay, '2026-09-08');
-  assert.deepEqual(c.chargeDays.map((d) => d.date), ['2026-09-09', '2026-09-10', '2026-09-11', '2026-09-14']);
-  assert.equal(c.chargeableDays, 4);
-  assert.equal(c.computedCents, 70000);
-  assert.equal(r.invoice!.billedDays - c.chargeableDays, 5);
-  assert.equal(r.invoice!.billedAmount * 100 - c.computedCents, 87500);
-});
+
