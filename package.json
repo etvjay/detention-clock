@@ -8,6 +8,7 @@
     "refuse-demo": "tsx src/cli.ts fixtures/records/B.json --out dist/refused; s=$?; test $s -eq 1 && test -f dist/refused/refusal.html && test ! -e dist/refused/claim.txt",
     "golden": "tsx scripts/golden.ts",
     "golden:check": "tsx scripts/golden.ts --check",
+    "site": "tsx scripts/build-site.ts",
     "probe": "tsx scripts/sdk-probe.tsx",
     "check": "npm run typecheck && npm test && npm run demo && npm run refuse-demo"
   },
